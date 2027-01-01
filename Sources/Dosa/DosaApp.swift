@@ -71,7 +71,7 @@ public struct DosaApp: App {
     @StateObject private var updater = UpdateManager()
 
     public init() {
-        // Note templates were retired in favor of Interview mode; drop what older
+        // Note templates were removed; drop what older
         // builds stored. A no-op once the key is gone.
         UserDefaults.standard.removeObject(forKey: AppSettings.noteTemplatesKey)
         // Likewise for the settings of the removed live transcription.

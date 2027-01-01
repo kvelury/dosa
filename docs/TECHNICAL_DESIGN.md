@@ -46,8 +46,7 @@ Sources/Dosa/            DosaKit library (app + tests)
   Models.swift           Note, Folder, TimeFormatting
   NotesStore.swift       Persistence, folders, pins, trash, stats, calendar-note links
   LoopbackHTTPServer.swift  Shared localhost OAuth callback listener
-  NotePromptContext.swift  "Note type" guidance for the notes prompt (default / interview) + objectivity rule
-  InterviewDocument.swift  Interview doc reading (txt/md/pdf/docx/rtf), question extraction, seeding, export body, InterviewSelfChecks
+  NotePromptContext.swift  "Note type" guidance for the notes prompt + objectivity rule
   AudioRecorder.swift    Mic + system-audio capture, m4a mixdown, level/menu-icon metering
   RecordingImporter.swift  File picker, format gate, and import error mapping
   AudioPlayer.swift      Playback with pause/seek/progress
@@ -77,9 +76,7 @@ Sources/Dosa/            DosaKit library (app + tests)
     ContentView.swift    NavigationSplitView; selection bridging; theme tick
     SidebarView.swift    Multi-select list, pins, drag&drop, swipes, settings footer
     SidebarDeselectCatcher.swift  Empty-click deselection via NSEvent monitor
-    NoteEditorView.swift Editor, floating bar, ⋯ menu, error sheet, exports, Interview two-pane layouts + scorecard pane
-    InterviewSetupSheet.swift  Paste/upload the interview doc (create / convert / edit)
-    InterviewSidePanel.swift   Read-only rubric pane
+    NoteEditorView.swift Editor, floating bar, ⋯ menu, error sheet, exports
     DosaMarkdownEditor.swift  MarkdownEngine wrapper + text-view locator
     FormattingToolbar.swift   Bold/italic/lists strip (top or floating-bar placement)
     TranscriptView.swift Transcript sheet (read-only DosaMarkdownEditor)
@@ -91,7 +88,7 @@ Sources/Dosa/            DosaKit library (app + tests)
     CalendarHomeView.swift  Connected 30-day meeting list
     CalendarEventDetailView.swift  Event popup: details, links, create/record
     DeletedNoteView.swift  Trash preview with restore/delete
-    SharedViews.swift    FloatingChrome, banners, BackToWelcomeToolbar, TrailingToolbarItem, BarPedestalShape, NotesStyleSlider, RecordingWaveformView, ErrorDialogView, MultiSelectionView, PaneHeader
+    SharedViews.swift    FloatingChrome, banners, BackToWelcomeToolbar, TrailingToolbarItem, BarPedestalShape, NotesStyleSlider, RecordingWaveformView, ErrorDialogView, MultiSelectionView
   Branding.swift         DosaMark PNGs + drawn menu-bar frames + DosaWatermark
 Sources/DosaCalendarChecks/  Calendar checks runnable without XCTest
 Resources/Info.plist    Bundle metadata + NSMicrophoneUsageDescription + NSAudioCaptureUsageDescription
@@ -168,14 +165,10 @@ struct Note {
   calendarHTMLLink: String?  calendarID: String?      // one active note per calendar occurrence
   pinnedAt: Date?                                     // nil = unpinned; ordering key
   deletedAt: Date?                                    // nil = active; drives 30-day trash
-  interview: InterviewSetup?                          // non-nil = Interview mode (§5.4); one-way, set before generation
-  scorecardMarkdown: String?                          // Dosa's per-question score of the candidate; nil until scored
-  includeScorecardInExport: Bool?                     // ⋯ menu checkmark; nil = off
 }
-struct InterviewSetup { sourceDoc: String, sourceFileName: String?, questions: [String] }
 ```
 
-The retired template fields (`templateId`, `templateName`, `templateSeed`) may still sit in older `store.json` files; `JSONDecoder` ignores unknown keys, so they simply drop off on the next save. `DosaApp.init` deletes the old `noteTemplates` UserDefaults key.
+The retired template fields (`templateId`, `templateName`, `templateSeed`) may still sit in older `store.json` files; `JSONDecoder` ignores unknown keys, so they simply drop off on the next save. `DosaApp.init` deletes the old `noteTemplates` UserDefaults key. The same applies to the fields of the removed Interview mode (`interview`, `scorecardMarkdown`, `includeScorecardInExport`): its scorecards and rubrics are discarded.
 
 > **CALLOUT — Codable migration rule**: `NotesStore.load()` uses `try? decode` — if decoding throws, **all notes appear lost** (file isn't overwritten until next save, but the UI shows empty). Therefore every new `Note`/`Folder` field MUST be `Optional` (like `pinnedAt`, `notionPageId`) so old `store.json` files still decode. Never add a non-optional field without writing a custom `init(from:)`.
 
@@ -301,7 +294,7 @@ Pipeline per note: **transcribe (if no cached transcript) → generate**.
 - **Cancellation**: the view creates the Task and `register()`s it with the manager; the floating-bar button becomes "Stop Transcribing"/"Stop Generating" → `cancel()`. URLSession honors task cancellation; `CancellationError`/`URLError.cancelled` are swallowed (no error dialog). A completed transcription survives a cancelled generation (it's stored as soon as it finishes).
 - On success, posts `.notesReady` through `NotificationManager` (§11b) before the `defer` resets `phase`. Error paths stay on `ErrorDialogView` (§13); cancellation stays silent.
 - Publishes `phase` (idle/transcribing/generating), `activeNoteId` (drives floating-bar spinner AND the sidebar row mini-spinner), `errorMessage` + `errorDetail` + `errorNoteId`.
-- **Automatic mode (`enqueueAutomatic` + `queue` + `drain`)**: `RecordingCommand.stop` calls `enqueueAutomatic` on every stop; the manager owns the `AppSettings.automaticModeWillRun` gate so the rule lives in one place rather than at each future call site. A **FIFO queue** is required rather than a straight `run` call, because a recording can be started while another note is still generating (`RecordingCommand.isAvailable` deliberately does not consult `phase`) and `run`'s `guard phase == .idle` would silently drop it — the one failure mode that would make "automatic" untrustworthy. `drain` creates and `register()`s the Task itself, so the floating bar's Stop button cancels an automatic run like any other. `run`'s `defer` sets `phase = .idle` *before* `await run(…)` returns, so `drain` can recurse straight into the next note with no polling. Runs started outside `drain` (the editor's Generate / Re-transcribe & Regenerate via `runManual`, and Interview mode's `runScoring`) call `resumeQueue` when they finish, so a recording stopped *during* a manual run still gets picked up; without it that note would sit unprocessed until the next recording happened to trigger `drain`.
+- **Automatic mode (`enqueueAutomatic` + `queue` + `drain`)**: `RecordingCommand.stop` calls `enqueueAutomatic` on every stop; the manager owns the `AppSettings.automaticModeWillRun` gate so the rule lives in one place rather than at each future call site. A **FIFO queue** is required rather than a straight `run` call, because a recording can be started while another note is still generating (`RecordingCommand.isAvailable` deliberately does not consult `phase`) and `run`'s `guard phase == .idle` would silently drop it — the one failure mode that would make "automatic" untrustworthy. `drain` creates and `register()`s the Task itself, so the floating bar's Stop button cancels an automatic run like any other. `run`'s `defer` sets `phase = .idle` *before* `await run(…)` returns, so `drain` can recurse straight into the next note with no polling. Runs started outside `drain` (the editor's Generate / Re-transcribe & Regenerate via `runManual`) call `resumeQueue` when they finish, so a recording stopped *during* a manual run still gets picked up; without it that note would sit unprocessed until the next recording happened to trigger `drain`.
   > **CALLOUT — the `Task.isCancelled` check after `await run` is load-bearing.** `Task {}` is unstructured and does **not** inherit the enclosing task's cancellation, so without explicitly clearing the queue there, pressing Stop on one automatic run would immediately start the next one. `QuitGuard` needs no change: `drain` is called synchronously from `enqueueAutomatic`, so a non-empty queue always implies `phase != .idle`, which it already reports.
 - **`run(automatic:)` and `errorNoteId`**: all four error exits (missing provider key, no audio file, Gemini-engine without a Gemini key, and the `catch`) funnel through one private `fail(…)` that stamps `errorNoteId` and — for automatic runs only — also posts `.notesFailed` (§11b). Automatic mode is the reason `errorNoteId` exists: the run's note may not be on screen, so an ungated `errorMessage` would raise the sheet over an unrelated note (§13). The message is **stashed as well as** announced, not replaced by the notification, so `ErrorDialogView` can still show the provider's raw response when the user opens the failed note.
 
@@ -309,22 +302,9 @@ Pipeline per note: **transcribe (if no cached transcript) → generate**.
 
 The notes prompt implements the "bi-directional" architecture: manual notes are the anchor; rule 1 = include them **with only spelling/grammar corrected**; rule 3 = use the sections named under "Note type" (`{{template_context}}`) + omit empty sections + model may add sections for topics that don't fit; rule 4 = `{{verbosity}}`; rule 5 = factual only — no invented facts, and **no judging, rating, or editorializing**: opinions and conclusions are attributed to the people in the meeting, never added by the model; rule 6 = never repeat title/date, start at the first section heading; rule 7 = formatting contract (dash bullets, sparse bold, no italics, no bare `*`).
 
-`{{template_context}}` (name kept because customized prompts reference it) carries the note-type guidance from `NotePromptContext.context(for:)` and is substituted **before** `{{user_name}}`, because the interview context embeds `{{user_name}}` ("a job interview that {{user_name}} is conducting"). Plain notes get `NotePromptContext.defaultContext` (the rule-3 section list); interview notes get `interviewContext(doc:)` (§5.4). If a stored custom prompt has no `{{template_context}}` placeholder, `withTemplateContext` **prepends** a `Note type:` block rather than appending — a transcript can run to tens of thousands of tokens and would bury an appended instruction. Settings shows a caption when that fallback is active.
+`{{template_context}}` (name kept because customized prompts reference it) carries the note-type guidance from `NotePromptContext.context` (`defaultContext`, the rule-3 section list, plus `objectivityRule`). If a stored custom prompt has no `{{template_context}}` placeholder, `withTemplateContext` **prepends** a `Note type:` block rather than appending — a transcript can run to tens of thousands of tokens and would bury an appended instruction. Settings shows a caption when that fallback is active.
 
-`NotePromptContext.context(for:)` always appends `objectivityRule`. Notes are a factual record: the model may not rate, score, or conclude anything of its own, and an assessment-shaped section (strengths, concerns, signals, recommendation) may only carry assessments a participant actually made or the user wrote down, attributed, and is dropped otherwise. This holds for interview notes too — scoring is a **separate call with its own output** (§5.4), never part of the notes.
-
-### 5.4 Interview mode
-
-Replaces the retired note templates. Entry points: sidebar ＋▾ → **New Interview…** (`NotesStore.createInterviewNote`) and ⋯ → **Switch to Interview Mode…** (`convertToInterview`; only shown before Dosa notes exist and while this note isn't recording; one-way — there is no exit). Both open `InterviewSetupSheet`: paste, or **Upload Document…** (`InterviewDocument.readText`: txt/md read directly, PDF via `PDFDocument.string`, docx/rtf via `NSAttributedString`; empty text → "scanned PDF" error; capped at 150K characters).
-
-- **Question extraction** (`InterviewDocument.extractQuestions`): one call with the default provider (`GenerationManager.defaultTextGenerator()`), asking for a JSON array of the questions verbatim. Parsed leniently (`parseQuestionList` tolerates fences/preamble); on no key, a failed call, or an unparseable/empty reply it falls back to `heuristicQuestions` (lines ending in `?`, plus list items under a heading mentioning "question"). Questions seed `manualText` as `## Q{n}. …` headings (`seedText`), appended below existing text when converting. The full doc is kept in `InterviewSetup.sourceDoc`.
-- **Edit Interview Doc…** (⋯, pre-generation only) replaces the doc/rubric; the question headings already in the editor are left alone.
-- **Layout** (`NoteEditorView.interviewContent`): always two panes in `HSplitView`s. My Notes = manual notes | `InterviewSidePanel` (read-only rubric). Dosa Notes = enhanced notes | **Dosa Scorecard** (editable `DosaMarkdownEditor` on `scorecardMarkdown`; "Scoring…" while the run is active; "couldn't be generated" + **Retry Scoring** → `GenerationManager.runScoring` otherwise). Every pane has a `PaneHeader` with a Copy button.
-- **Generation** (`GenerationManager.run`): the notes call uses the normal prompt with `interviewContext` (question headings kept in order; candidate's answer under each, attributed; unasked → "Not covered in the interview."; extra topics under "## Other Discussion" / "## Candidate's Questions"; the doc is reference only). Notes are saved (and any old scorecard cleared), then a **second call** uses the code-owned `AppSettings.interviewScorecardPrompt` (`{{interview_doc}}`, `{{manual_notes}}`, `{{transcript}}`, `{{user_name}}`, …): score only the non-`{{user_name}}` speakers, only on the rubric's own scale; per question `**Score:**` / `**Rationale:**` / `**Evidence:**`; `**Score:** Not scored` with a specific reason when it can't be scored; `## Overall` first **only** if the rubric defines one. Output goes through `stripCodeFence` + `normalizeBullets`. A scoring failure keeps the notes and reports through `fail(…)`; `.notesReady` posts only after scoring. The scorecard is saved only if the note's transcript still equals the one scored (Discard Recording mid-call must not resurrect an evaluation of discarded audio), and `runScoring` resumes the automatic-mode queue when it finishes (`resumeQueue`, §5.2). Separate calls keep the scoring instructions out of the notes and the objectivity rule intact.
-- **Export**: ⋯ → **Include Scorecard in Exports** (per note, off by default). `InterviewDocument.exportBody` appends `# Dosa Scorecard` + the scorecard after the notes; used by Export Notes and `NotionManager.pageContent` (before the optional transcript toggle).
-- **Search**: `SearchField.scorecard` ("Scorecard") in global search and, for interview notes, in-note search; a hit reveals in the scorecard pane.
-- `discardRecording` also clears `scorecardMarkdown` (it was scored from the transcript being discarded).
-- `InterviewSelfChecks` (run by `DosaCalendarChecks`) covers reply parsing, the heuristic, seeding, and export assembly.
+`NotePromptContext.context` always ends with `objectivityRule`. Notes are a factual record: the model may not rate, score, or conclude anything of its own, and an assessment-shaped section (strengths, concerns, signals, recommendation) may only carry assessments a participant actually made or the user wrote down, attributed, and is dropped otherwise.
 
 ---
 
@@ -338,7 +318,7 @@ The editing surface is `MarkdownEngine`'s `NativeTextViewWrapper` — a TextKit 
 
 Parameters, unchanged from the hand-rolled editor it replaced: `text: Binding<String>`, `diffAgainst: String?` (manual-notes base for diff coloring), `isEditable`, `highlight: TextHighlight?` (one-shot scroll+flash), `bottomContentInset: CGFloat` (102 so content scrolls clear of the floating bar), `documentId`, `onMediaFileDrop`, `onMediaDragChanged`.
 
-Engine configuration (`DosaMarkdownEditor.configuration`): `readingWidth: nil` (full width — the Interview split takes the pane to 320pt, where a centered column would waste half of it), `heightBehavior: .scrolls`, `textInsets` 16×12, `safeAreaInsets.bottom` + `overscroll.minPoints` = `bottomContentInset`, `autoClosePairsEnabled: false` (it fights Markdown link typing), theme mapped from `Theme`/`Typography`. `fontName`/`fontSize` are passed on every update from `Typography.nsFont(size: Typography.scaled(14))`, so a Font or Text Size change restyles live without a Settings-close rebuild.
+Engine configuration (`DosaMarkdownEditor.configuration`): `readingWidth: nil` (full width — the note pane is already narrow, and a centered column would waste much of it), `heightBehavior: .scrolls`, `textInsets` 16×12, `safeAreaInsets.bottom` + `overscroll.minPoints` = `bottomContentInset`, `autoClosePairsEnabled: false` (it fights Markdown link typing), theme mapped from `Theme`/`Typography`. `fontName`/`fontSize` are passed on every update from `Typography.nsFont(size: Typography.scaled(14))`, so a Font or Text Size change restyles live without a Settings-close rebuild.
 
 **The engine is a pinned fork** — `kvelury/swift-markdown-engine`, branched off upstream's `0.9.0` and carrying two embedder seams, both up for upstreaming (`Package.swift` pins the revision; the engine is pre-1.0 and its public API moves between minor versions):
 
@@ -373,7 +353,6 @@ The diff is cached on `(text, base)` because one restyle pass decorates several 
 
 - `My Notes` = `manualText`, editable **until** notes are generated, then read-only with a lock banner (it's the diff base).
 - `Dosa Notes` = `enhancedMarkdown`, fully editable with live diff coloring; becomes the default tab (`onAppear` + after generation).
-- Interview-mode notes render both modes as two panes (notes | rubric, Dosa notes | scorecard) — see §5.4.
 - Legend row ("Your notes" / "Dosa additions") above the Dosa editor uses `DiffEngine.aiColor`.
 - `DiffEngine.attributedDiff` (SwiftUI AttributedString version with heading sizing) still exists but is no longer used by the editor — kept for potential read-only rendering.
 
@@ -381,8 +360,8 @@ The diff is cached on `(text, base)` because one restyle pass decorates several 
 
 ## 7. Search
 
-- `SearchService.matches(in:query:fields:maxPerField:)` — case-insensitive `NSString.range(of:)` loops per field (`title/manual/enhanced/scorecard/transcript`), NSRange (UTF-16) offsets, snippets ±36 chars snapped to composed-character boundaries. `attributedSnippet` bolds/oranges (actually `Theme.highlight`) the query.
-- **Global search** (⌘K, sidebar icon): sheet over all active notes, filter chips (Title/Transcript/My Notes/Dosa Notes/Scorecard, all on by default, "select at least one" empty state), max 200 results.
+- `SearchService.matches(in:query:fields:maxPerField:)` — case-insensitive `NSString.range(of:)` loops per field (`title/manual/enhanced/transcript`), NSRange (UTF-16) offsets, snippets ±36 chars snapped to composed-character boundaries. `attributedSnippet` bolds/oranges (actually `Theme.highlight`) the query.
+- **Global search** (⌘K, sidebar icon): sheet over all active notes, filter chips (Title/Transcript/My Notes/Dosa Notes, all on by default, "select at least one" empty state), max 200 results.
 - **In-note search** (⌘F, floating-bar icon; only when transcript or Dosa notes exist because the popover anchors to that button): same, minus Title.
 - **Reveal machinery**: clicking a result sets `SearchCoordinator.pendingReveal {noteId, field, location, length}` (+ selects the note). `NoteEditorView` consumes it in `onAppear`/`onChange`: switches view mode for manual/enhanced, or opens the transcript sheet, and passes a `TextHighlight {id, range}` to the right `DosaMarkdownEditor` → scroll + native yellow find indicator. ⌘F requests ride `AppState.noteSearchRequest: UUID?` (fresh UUID per press so `onChange` always fires; consumed and nilled by the editor).
 
@@ -695,7 +674,7 @@ Storage: **UserDefaults** (`notionAccessToken/RefreshToken/TokenExpiry/ClientId/
 
 - **Connection**: `connect()` runs auth, `notion-fetch {id: "self"}` for the workspace label, then auto-creates the database (first time). `disconnect()` wipes tokens + destination.
 - **Dosa Notes database** (the simplified UX — no destination picker): `ensureDatabase()` calls `notion-create-database {title: "Dosa Notes", schema: CREATE TABLE ("Title" TITLE, "Date" DATE)}` (no parent ⇒ private workspace-level page); parses the `collection://<data_source_id>` from the returned `<data-source>` tag and the database URL; stores destination `{type: "data_source", id}` + `notionTitlePropertyKey = "Title"`. Settings shows the DB with an "Open" button, or "Create Now" if absent.
-- **Export** (`export(note:store:)`): content = `*<long date>*\n\n` + `InterviewDocument.exportBody(for:)` (`enhancedMarkdown ?? manualText`, plus the scorecard when the note opts in — §5.4); title goes in **properties**, never content.
+- **Export** (`export(note:store:)`): content = `*<long date>*\n\n` + `enhancedMarkdown ?? manualText`; title goes in **properties**, never content.
   - **Transcript toggle**: `NotionManager.pageContent(for:)` builds the page body. When the note's `includeTranscriptInNotion` is on, the raw transcript follows the notes inside a `<toggle heading="h2">Transcript</toggle>` block (one paragraph per line, `<` escaped). Notion's markdown spec saves raw HTML such as `<details>` as literal text, so that tag must not be used. Create and update share this content, and update uses `replace_content`, so unticking the option and updating removes the transcript.
   - No `notionPageId` yet → `notion-create-pages {parent: {data_source_id}, pages: [{properties, content}]}`; created page URL/ID parsed from the result; stored on the note (⋯ menu gains "Open in Notion", label flips to "Update in Notion").
   - Has `notionPageId` → `notion-update-page {command: replace_content, new_str, allow_deleting_content: true}` + best-effort `update_properties` title.
@@ -821,7 +800,6 @@ Menu-bar commands (also shown as key-cap hints at the bottom of the welcome page
 2b. Import: drag an `.mp4` onto a note, and repeat via ⌘O / sidebar `+` / ⋯ menu → play button with the right duration → Generate produces a transcript. Import onto a note that already has audio → prompt appears; "Import into a New Note" leaves the original untouched; after "Replace It" the previous `.m4a` is still in `Recordings/` under its old timestamped name.
 3. Generate Notes → sidebar row spinner → Dosa Notes tab with diff colors → Re-generate label; Stop mid-run cancels silently.
 4. ⌘K / ⌘F search → results jump + yellow flash (including into the transcript sheet).
-4b. Interview mode (§5.4): ＋▾ → New Interview… → paste a doc (and once per upload type) → questions appear as `## Q{n}.` headings, rubric on the right. ⋯ → Switch to Interview Mode… on a plain note; it disappears once notes exist. Record → the rubric stays beside the notes. Generate → Dosa Notes is notes | scorecard; an unasked question reads "Not scored" with a reason; Overall only when the rubric defines one. Copy in every pane. Include Scorecard in Exports → Export Notes and Notion carry it.
 5. Themes: switch presets + Appearance in Settings, close → everything recolors at once, editors included.
 6. Sidebar: multi-select, drag into/out of folders, pin (section appears/disappears), swipe left/right, delete confirmations.
 7. Notion: Connect (browser) → Dosa Notes DB auto-created → Export → entry appears with Title/Date → edit + Update in Notion (no duplicate) → delete page/DB in Notion → export self-heals.

@@ -109,7 +109,6 @@ Sources/Dosa/                        DosaKit library
   DosaApp / AppSettings / Theme      app entry, settings registry, theming tokens
   Models / NotesStore                data model + debounced JSON persistence
   NotePromptContext                  note-type guidance for the notes prompt
-  InterviewDocument                  Interview mode: doc reading, question extraction, export
   AudioRecorder / AudioPlayer        capture (mic + ScreenCaptureKit), mixdown, playback
   RecordingImporter                  file picker + format gate for imported audio/video
   GeminiClient / AnthropicClient /

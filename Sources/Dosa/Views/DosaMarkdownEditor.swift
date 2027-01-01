@@ -90,8 +90,8 @@ struct DosaMarkdownEditor: View {
     private var configuration: MarkdownEditorConfiguration {
         var config = MarkdownEditorConfiguration.default
         config.theme = Self.theme
-        // Full width: the note pane is already narrow, and the Interview split
-        // can take it to 320pt, where a centered reading column would waste half of it.
+        // Full width: the note pane is already narrow, and a centered reading
+        // column would waste much of it.
         config.readingWidth = nil
         config.heightBehavior = .scrolls
         config.textInsets = TextInsets(horizontal: 16, vertical: 12)
