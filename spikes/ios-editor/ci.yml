@@ -1,0 +1,120 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: ["claude/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mac:
+    name: Mac build and checks
+    # Same runner as release.yml, so a build that passes here also releases.
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Build (runs the check scripts first)
+        run: ./build.sh
+
+      - name: Self-checks
+        run: swift run DosaCalendarChecks
+
+  ios-editor:
+    name: iOS editor test (Simulator)
+    runs-on: macos-26
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: spikes/ios-editor
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Generate the project
+        run: |
+          python3 prepare.py
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Pick a simulator
+        id: sim
+        run: |
+          xcrun simctl list devices available -j > devices.json
+          UDID=$(python3 - <<'PY'
+          import json, re
+          runtimes = json.load(open("devices.json"))["devices"]
+          def version(key):
+              return [int(n) for n in re.findall(r"\d+", key.split("SimRuntime.")[-1])]
+          for key in sorted((k for k in runtimes if ".iOS-" in k), key=version, reverse=True):
+              phones = [d for d in runtimes[key] if d["name"].startswith("iPhone")]
+              if phones:
+                  print(phones[0]["udid"])
+                  break
+          PY
+          )
+          [ -n "$UDID" ] || { echo "::error::no iPhone simulator"; exit 1; }
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+
+      - name: Build and test
+        run: |
+          set -o pipefail
+          xcodebuild test -project EditorSpike.xcodeproj -scheme EditorSpike \
+            -destination "id=${{ steps.sim.outputs.udid }}" \
+            -resultBundlePath Result.xcresult 2>&1 | tee xcodebuild.log
+
+      - name: Summarise
+        if: always()
+        run: |
+          [ -f xcodebuild.log ] || exit 0
+          echo "--- compile errors"; grep -E "error:" xcodebuild.log | sort -u | head -80 || true
+          echo "--- results"; grep -E "^SPIKE:|Test Case .*(passed|failed)" xcodebuild.log || true
+
+      - name: Collect screenshots
+        if: always()
+        run: |
+          [ -d Result.xcresult ] || exit 0
+          xcrun xcresulttool export attachments --path Result.xcresult --output-path shots || exit 0
+          mkdir -p small
+          python3 - <<'PY'
+          import json, pathlib, subprocess
+          manifest = pathlib.Path("shots/manifest.json")
+          if manifest.exists():
+              for test in json.loads(manifest.read_text()):
+                  for item in test.get("attachments", []):
+                      name = item.get("suggestedHumanReadableName", "")
+                      source = pathlib.Path("shots") / item["exportedFileName"]
+                      if source.suffix.lower() != ".png" or name.startswith("Screenshot"):
+                          continue
+                      target = pathlib.Path("small") / (name.split("_")[0] + ".jpg")
+                      subprocess.run(["sips", "-Z", "900", "-s", "format", "jpeg",
+                                      "-s", "formatOptions", "55", str(source), "--out", str(target)],
+                                     check=True, capture_output=True)
+          PY
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-editor
+          path: |
+            spikes/ios-editor/shots
+            spikes/ios-editor/xcodebuild.log
+          if-no-files-found: ignore
+
+      # The artifact above needs a browser to download. This copy is readable
+      # from the job log, which is how results get reviewed without one.
+      - name: Print screenshots into the log
+        if: always()
+        run: |
+          for image in small/*.jpg; do
+            [ -f "$image" ] || continue
+            echo "BEGIN-SHOT $(basename "$image")"
+            base64 -i "$image" -b 2000
+            echo "END-SHOT"
+          done
