@@ -26,6 +26,8 @@ struct QuickSettingsPanel: View {
     @AppStorage(AppSettings.apiKeyKey) private var geminiKey = ""
     @AppStorage(AppSettings.anthropicAPIKeyKey) private var anthropicKey = ""
     @AppStorage(AppSettings.deepseekAPIKeyKey) private var deepseekKey = ""
+    // Re-renders the menu when a model check finishes.
+    @ObservedObject private var catalog = ModelCatalogManager.shared
 
     private var configuredProviders: [String] {
         AppSettings.supportedProviders.filter { provider in
@@ -98,9 +100,9 @@ struct QuickSettingsPanel: View {
                             AppSettings.selectModel(model, provider: provider)
                         } label: {
                             if provider == activeProvider && model == activeModel {
-                                Label(model, systemImage: "checkmark")
+                                Label(AppSettings.modelLabel(model, provider: provider), systemImage: "checkmark")
                             } else {
-                                Text(model)
+                                Text(AppSettings.modelLabel(model, provider: provider))
                             }
                         }
                     }

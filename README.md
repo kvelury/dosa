@@ -49,9 +49,11 @@ Installing is opt-in: `--install` quits any running copy, then replaces `/Applic
 
 1. **Permissions** — the first recording prompts for **Microphone**; system audio needs **Screen & System Audio Recording** (grant in System Settings, then relaunch Dosa). Because builds are ad-hoc signed, macOS may re-prompt after rebuilds. Importing needs neither permission, so it's the quickest way to try Dosa end to end.
 2. **LLM provider API key** — Settings (bottom-left of the sidebar) → LLM Provider → paste your key. Three providers generate notes, each defaulting to its cheapest/fastest model:
-   - **Gemini** ([get a key free](https://ai.google.dev/gemini-api/docs/api-key)) — default `gemini-3.5-flash`, with an automatic fallback chain if a model errors. The only provider that can also transcribe; transcription always runs on `gemini-3.5-flash` regardless of the model picked here, since audio is the token-heavy step and the flash tier handles it well.
-   - **Anthropic** ([get a key](https://platform.claude.com/settings/keys)) — default `claude-haiku-4-5`, or pick `claude-sonnet-5` / `claude-opus-5`.
-   - **DeepSeek** ([get a key](https://platform.deepseek.com/api_keys)) — default `deepseek-v4-flash`, or `deepseek-v4-pro`.
+   - **Gemini** ([get a key free](https://ai.google.dev/gemini-api/docs/api-key)) — default `gemini-3.8-flash`, with an automatic fallback chain if a model errors. The only provider that can also transcribe; transcription always runs on `gemini-3.5-flash` regardless of the model picked here, since audio is the token-heavy step and the flash tier handles it well.
+   - **Anthropic** ([get a key](https://platform.claude.com/settings/keys)) — default `claude-haiku-5-5`.
+   - **DeepSeek** ([get a key](https://platform.deepseek.com/api_keys)) — default `deepseek-flash`.
+
+   Adding a key fills that provider's model dropdown with the models the key can use. **Check for New Models** in Settings refreshes it; your selection never changes on its own.
 
    With keys for multiple providers saved, the **Default Provider** picker at the top of the section chooses which one generates notes. Neither Anthropic nor DeepSeek accepts audio, so transcription uses whatever is set in Settings → Transcription. The default is On-Device (Advanced), so a Gemini key is needed only if you switch that to Gemini (Cloud).
 3. **Your name** — Settings → Profile, so transcripts label your voice correctly.
@@ -108,6 +110,7 @@ Sources/DosaApp/DosaEntry.swift      @main trampoline
 Sources/Dosa/                        DosaKit library
   DosaApp / AppSettings / Theme      app entry, settings registry, theming tokens
   Models / NotesStore                data model + debounced JSON persistence
+  ModelCatalog                       per-provider model lists: fetch, filter, save
   NotePromptContext                  note-type guidance for the notes prompt
   AudioRecorder / AudioPlayer        capture (mic + ScreenCaptureKit), mixdown, playback
   RecordingImporter                  file picker + format gate for imported audio/video
