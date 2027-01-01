@@ -56,7 +56,7 @@ struct SettingsView: View {
     @AppStorage(AppSettings.deepseekModelKey) private var deepseekModel = AppSettings.defaultDeepSeekModel
     @AppStorage(AppSettings.anthropicAPIKeyKey) private var anthropicAPIKey = ""
     @AppStorage(AppSettings.anthropicModelKey) private var anthropicModel = AppSettings.defaultAnthropicModel
-    @AppStorage(AppSettings.transcriptionEngineKey) private var transcriptionEngine = AppSettings.TranscriptionEngine.gemini.rawValue
+    @AppStorage(AppSettings.transcriptionEngineKey) private var transcriptionEngine = AppSettings.defaultTranscriptionEngine.rawValue
     @AppStorage(AppSettings.notesPromptKey) private var notesPrompt = AppSettings.defaultNotesPrompt
     @AppStorage(AppSettings.transcriptPromptKey) private var transcriptPrompt = AppSettings.defaultTranscriptPrompt
 
@@ -508,7 +508,7 @@ struct SettingsView: View {
 
     /// One-line description of whichever transcription engine is selected.
     private var transcriptionEngineBlurb: String {
-        switch AppSettings.TranscriptionEngine(rawValue: transcriptionEngine) ?? .gemini {
+        switch AppSettings.TranscriptionEngine(rawValue: transcriptionEngine) ?? AppSettings.defaultTranscriptionEngine {
         case .gemini:
             return "Uploads audio to Google. Names each speaker individually."
         case .appleAdvanced:

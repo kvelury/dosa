@@ -53,7 +53,7 @@ Installing is opt-in: `--install` quits any running copy, then replaces `/Applic
    - **Anthropic** ([get a key](https://platform.claude.com/settings/keys)) — default `claude-haiku-4-5`, or pick `claude-sonnet-5` / `claude-opus-5`.
    - **DeepSeek** ([get a key](https://platform.deepseek.com/api_keys)) — default `deepseek-v4-flash`, or `deepseek-v4-pro`.
 
-   With keys for multiple providers saved, the **Default Provider** picker at the top of the section chooses which one generates notes. Neither Anthropic nor DeepSeek accepts audio, so transcription uses whatever is set in Settings → Transcription (a Gemini key is needed only if that's Gemini (Cloud)).
+   With keys for multiple providers saved, the **Default Provider** picker at the top of the section chooses which one generates notes. Neither Anthropic nor DeepSeek accepts audio, so transcription uses whatever is set in Settings → Transcription. The default is On-Device (Advanced), so a Gemini key is needed only if you switch that to Gemini (Cloud).
 3. **Your name** — Settings → Profile, so transcripts label your voice correctly.
 4. **Automatic mode (optional)** — Settings → Automatic Mode, to transcribe and generate as soon as a recording stops instead of pressing Generate Notes each time. Off by default, and it stays off in practice until an API key is saved.
 5. **Notion (optional)** — Settings → Notion → Connect; approve in the browser and Dosa sets up the rest.

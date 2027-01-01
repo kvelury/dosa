@@ -203,8 +203,12 @@ enum AppSettings {
         }
     }
 
+    /// Used until the user picks an engine. On-device, so no audio leaves the
+    /// Mac and no Gemini key is needed unless they opt into Gemini (Cloud).
+    static let defaultTranscriptionEngine = TranscriptionEngine.appleAdvanced
+
     static var currentTranscriptionEngine: TranscriptionEngine {
-        TranscriptionEngine(rawValue: UserDefaults.standard.string(forKey: transcriptionEngineKey) ?? "") ?? .gemini
+        TranscriptionEngine(rawValue: UserDefaults.standard.string(forKey: transcriptionEngineKey) ?? "") ?? defaultTranscriptionEngine
     }
 
     /// The engine that will actually run: Advanced silently degrades to Basic

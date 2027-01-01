@@ -277,7 +277,7 @@ Scratch files outliving a session mean an interrupted capture (crash, force-quit
 
 ### 5.1c AppleTranscriber (`AppleTranscriber.swift`) — on-device transcription
 
-- `AppSettings.TranscriptionEngine`: `.gemini` (default) / `.appleAdvanced` / `.appleBasic`, stored under `transcriptionEngine`; `resolvedTranscriptionEngine` degrades Advanced→Basic when unavailable.
+- `AppSettings.TranscriptionEngine`: `.gemini` / `.appleAdvanced` (default) / `.appleBasic`, stored under `transcriptionEngine`; `resolvedTranscriptionEngine` degrades Advanced→Basic when unavailable.
 - **Advanced** = macOS 26 `SpeechAnalyzer`/`SpeechTranscriber` (long-form model, asset auto-download via `AssetInventory`). Compile-gated with `#if canImport(FoundationModels)` (a 26-SDK-only framework) so the project still builds on older SDKs — on a 15.x SDK the code is simply absent and `advancedAvailable == false`. **This path is unverified until built with a macOS 26 SDK.**
 - **Basic** = `SFSpeechRecognizer` file recognition: partials off, punctuation on, `requiresOnDeviceRecognition` when supported (server path caps at ~1 min). Needs `NSSpeechRecognitionUsageDescription` (in `Resources/Info.plist`) + per-user Speech Recognition permission.
 
