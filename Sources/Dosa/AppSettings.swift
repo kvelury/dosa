@@ -150,14 +150,30 @@ enum AppSettings {
         }
     }
 
-    /// Every model a provider can generate notes with — the one place the
-    /// per-provider catalogs below are keyed by provider name.
+    /// What a provider's model dropdown offers: the list from the last check, or
+    /// the built-in one until then, plus the selected model.
     static func availableModels(for provider: String) -> [String] {
+        ModelCatalog.menu(
+            saved: ModelCatalog.savedList(for: provider)?.models,
+            builtIn: builtInModels(for: provider),
+            selected: resolvedModel(for: provider)
+        )
+    }
+
+    static func builtInModels(for provider: String) -> [String] {
         switch provider {
-        case "Anthropic": return availableAnthropicModels
-        case "DeepSeek": return availableDeepSeekModels
-        default: return Self.availableModels
+        case "Anthropic": return builtInAnthropicModels
+        case "DeepSeek": return builtInDeepSeekModels
+        default: return builtInGeminiModels
         }
+    }
+
+    /// A model's name in the dropdown, with anything worth knowing about it.
+    static func modelLabel(_ model: String, provider: String) -> String {
+        guard let saved = ModelCatalog.savedList(for: provider)?.models else { return model }
+        guard ModelCatalog.lists(saved, model) else { return "\(model) (not in the latest list)" }
+        let note = saved.first { $0.id == model || ModelCatalog.canonical($0.id) == model }?.note
+        return note.map { "\(model) (\($0))" } ?? model
     }
 
     /// Selecting a model is also selecting its provider. The quick-settings
@@ -225,38 +241,45 @@ enum AppSettings {
         supportedProviders.filter { !storedAPIKey(for: $0).isEmpty }
     }
 
-    // deepseek-v4-flash is the fast/cheap default; deepseek-v4-pro is the
-    // heavier variant — overkill for note synthesis but selectable.
-    // (Current lineup per api-docs.deepseek.com as of Aug 2026; the old
-    // deepseek-chat / deepseek-reasoner names are no longer documented.)
-    static let defaultDeepSeekModel = "deepseek-v4-flash"
-    static let availableDeepSeekModels = ["deepseek-v4-flash", "deepseek-v4-pro"]
+    // The built-in lists only serve until a key has been checked; after that the
+    // provider's own list is used (see `ModelCatalog`).
+    static let defaultDeepSeekModel = "deepseek-flash"
+    static let builtInDeepSeekModels = ["deepseek-flash", "deepseek-v4-pro"]
 
     /// Maps retired DeepSeek model names a stale stored setting might hold.
     private static let retiredDeepSeekRemap: [String: String] = [
-        "deepseek-chat": "deepseek-v4-flash",
+        "deepseek-chat": "deepseek-flash",
         "deepseek-reasoner": "deepseek-v4-pro",
+        "deepseek-v4-flash": "deepseek-flash",
     ]
 
     // Haiku is the cheapest/fastest tier and the default, matching the other
     // providers; Sonnet and Opus are selectable when notes need more depth.
-    // (Model IDs are complete as written — they never take a date suffix.)
-    static let defaultAnthropicModel = "claude-haiku-4-5"
-    static let availableAnthropicModels = ["claude-haiku-4-5", "claude-sonnet-5", "claude-opus-5"]
+    static let defaultAnthropicModel = "claude-haiku-5-5"
+    static let builtInAnthropicModels = ["claude-haiku-5-5", "claude-sonnet-5-6", "claude-opus-5-6"]
 
     static func resolveAnthropicModel(_ name: String) -> String {
-        availableAnthropicModels.contains(name) ? name : defaultAnthropicModel
+        resolve(name, provider: "Anthropic", remap: [:], fallback: defaultAnthropicModel)
     }
 
     static func resolveDeepSeekModel(_ name: String) -> String {
-        if let remapped = retiredDeepSeekRemap[name] { return remapped }
-        return availableDeepSeekModels.contains(name) ? name : defaultDeepSeekModel
+        resolve(name, provider: "DeepSeek", remap: retiredDeepSeekRemap, fallback: defaultDeepSeekModel)
     }
 
-    // gemini-3.5-flash is pinned as the default because the rolling gemini-flash-latest
-    // alias (currently gemini-3.6-flash) 500s on audio input as of Aug 2026.
-    static let defaultModel = "gemini-3.5-flash"
-    static let availableModels = ["gemini-3.5-flash", "gemini-flash-latest", "gemini-pro-latest", "gemini-3-flash-preview"]
+    private static func resolve(
+        _ name: String, provider: String, remap: [String: String], fallback: String
+    ) -> String {
+        ModelCatalog.resolve(
+            name, remap: remap,
+            saved: ModelCatalog.savedList(for: provider)?.models, fallback: fallback
+        )
+    }
+
+    static let defaultModel = "gemini-3.8-flash"
+    static let builtInGeminiModels = [
+        "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite",
+        "gemini-flash-latest", "gemini-pro-latest",
+    ]
 
     /// Transcription always runs on the cheapest flash tier, whatever model is
     /// picked for note generation: speech-to-text is the token-heavy step (a
@@ -281,7 +304,7 @@ enum AppSettings {
     ]
 
     static func resolveModel(_ name: String) -> String {
-        retiredModelRemap[name] ?? name
+        resolve(name, provider: "Gemini", remap: retiredModelRemap, fallback: defaultModel)
     }
 
     static let defaultTranscriptPrompt = """

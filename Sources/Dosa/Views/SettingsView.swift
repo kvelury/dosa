@@ -60,6 +60,8 @@ struct SettingsView: View {
     @AppStorage(AppSettings.notesPromptKey) private var notesPrompt = AppSettings.defaultNotesPrompt
     @AppStorage(AppSettings.transcriptPromptKey) private var transcriptPrompt = AppSettings.defaultTranscriptPrompt
 
+    @ObservedObject private var catalog = ModelCatalogManager.shared
+
     @State private var backupStatus: String?
     @State private var notesPromptExpanded = false
     @State private var transcriptPromptExpanded = false
@@ -495,6 +497,56 @@ struct SettingsView: View {
         }
     }
 
+    /// The Check for New Models button, what the last check said, and when it ran.
+    @ViewBuilder
+    private func modelCheckRow(_ provider: String) -> some View {
+        let status = catalog.status[provider] ?? .idle
+        let hasKey = configuredProviders.contains(provider)
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 10) {
+                Button("Check for New Models") {
+                    catalog.check(provider: provider)
+                }
+                .disabled(!hasKey || status == .checking)
+                if status == .checking {
+                    ProgressView()
+                        .controlSize(.small)
+                    Text("Checking models…")
+                        .appFont(.caption)
+                        .foregroundStyle(Theme.secondaryTextColor)
+                }
+                Spacer()
+                if let list = ModelCatalog.savedList(for: provider) {
+                    Text("Last checked \(list.checkedAt.formatted(date: .abbreviated, time: .omitted))")
+                        .appFont(.caption)
+                        .foregroundStyle(Theme.tertiaryTextColor)
+                }
+            }
+            if case .done(let message) = status {
+                modelCheckCaption(message, color: Theme.secondaryTextColor)
+            }
+            if case .failed(let message) = status {
+                modelCheckCaption(message, color: Theme.current.warningTextColor)
+            }
+            if let list = ModelCatalog.savedList(for: provider),
+               !ModelCatalog.lists(list.models, AppSettings.resolvedModel(for: provider)) {
+                modelCheckCaption(
+                    "\(AppSettings.resolvedModel(for: provider)) isn't in the latest list. It may still work; choose another if notes fail.",
+                    color: Theme.current.warningTextColor
+                )
+            }
+        }
+    }
+
+    private func modelCheckCaption(_ text: String, color: Color) -> some View {
+        Text(text)
+            .appFont(.caption)
+            .foregroundStyle(color)
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
     /// Shown on the tabs of providers that generate notes but can't take audio.
     @ViewBuilder
     private func textOnlyProviderNote(_ name: String) -> some View {
@@ -638,10 +690,11 @@ struct SettingsView: View {
                             .appFont(.caption)
                         Picker("Model", selection: $model) {
                             ForEach(AppSettings.availableModels(for: "Gemini"), id: \.self) { name in
-                                Text(name)
+                                Text(AppSettings.modelLabel(name, provider: "Gemini")).tag(name)
                             }
                         }
                         .appFont(.body)
+                        modelCheckRow("Gemini")
                         Text("Applies to note generation. Transcription always uses \(AppSettings.transcriptionModel) — the cheapest tier that handles audio.")
                             .appFont(.caption)
                             .foregroundStyle(Theme.secondaryTextColor)
@@ -655,10 +708,11 @@ struct SettingsView: View {
                             .appFont(.caption)
                         Picker("Model", selection: $anthropicModel) {
                             ForEach(AppSettings.availableModels(for: "Anthropic"), id: \.self) { name in
-                                Text(name)
+                                Text(AppSettings.modelLabel(name, provider: "Anthropic")).tag(name)
                             }
                         }
                         .appFont(.body)
+                        modelCheckRow("Anthropic")
                         textOnlyProviderNote("Claude")
                     } else if selectedTab == "DeepSeek" {
                         SecureField("API Key", text: $deepseekAPIKey)
@@ -667,10 +721,11 @@ struct SettingsView: View {
                             .appFont(.caption)
                         Picker("Model", selection: $deepseekModel) {
                             ForEach(AppSettings.availableModels(for: "DeepSeek"), id: \.self) { name in
-                                Text(name)
+                                Text(AppSettings.modelLabel(name, provider: "DeepSeek")).tag(name)
                             }
                         }
                         .appFont(.body)
+                        modelCheckRow("DeepSeek")
                         textOnlyProviderNote("DeepSeek")
                     } else {
                         Text("\(selectedTab) support is coming soon.")
@@ -915,7 +970,14 @@ struct SettingsView: View {
                 defaultProvider = configured.first ?? "Gemini"
             }
             selectedTab = defaultProvider
+            catalog.checkIfNeeded(provider: selectedTab)
         }
+        .onChange(of: selectedTab) { _, tab in
+            if AppSettings.supportedProviders.contains(tab) { catalog.checkIfNeeded(provider: tab) }
+        }
+        .onChange(of: apiKey) { catalog.keyChanged(provider: "Gemini") }
+        .onChange(of: anthropicAPIKey) { catalog.keyChanged(provider: "Anthropic") }
+        .onChange(of: deepseekAPIKey) { catalog.keyChanged(provider: "DeepSeek") }
         .onDisappear {
             appState.themeRefreshTick += 1
         }

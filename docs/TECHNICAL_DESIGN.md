@@ -254,19 +254,27 @@ Scratch files outliving a session mean an interrupted capture (crash, force-quit
 
 - REST, no SDK. OpenAI-compatible `POST https://api.deepseek.com/chat/completions` with `Authorization: Bearer` — single user message, `stream: false`, first choice's `message.content` returned.
 - **Text-only**: DeepSeek has no audio/files endpoint, so it can only serve the note-generation step; transcription stays on Gemini even when DeepSeek is the selected provider.
-- Models: `deepseek-v4-flash` (default — fast/cheap) and `deepseek-v4-pro` (`AppSettings.availableDeepSeekModels`; lineup per api-docs.deepseek.com as of Aug 2026). `AppSettings.resolveDeepSeekModel` remaps the retired `deepseek-chat`/`deepseek-reasoner` names and any unknown stored value to a current model. No fallback chain (nothing to fall back to).
+- Models: `deepseek-flash` (default — fast/cheap) and `deepseek-v4-pro` until the key is checked (§5.1d). `AppSettings.resolveDeepSeekModel` remaps the retired `deepseek-chat`/`deepseek-reasoner`/`deepseek-v4-flash` names unless DeepSeek still lists them. No fallback chain (nothing to fall back to).
 - `DeepSeekError` conforms to `DetailedError` like `GeminiError` (friendly summary + raw payload for the error dialog).
 
 ### 5.1bb AnthropicClient (`AnthropicClient.swift`)
 
 - REST, no SDK — Anthropic ships no official Swift SDK. `POST /v1/messages` with `x-api-key` + `anthropic-version: 2023-06-01`; single user message; text blocks of the response `content` array joined.
 - **Text-only**, same as DeepSeek: no audio endpoint, so it serves note generation only.
-- Models (`AppSettings.availableAnthropicModels`, IDs verified against platform.claude.com Aug 2026): `claude-haiku-4-5` (default — cheapest/fastest tier, $1/$5 per MTok), `claude-sonnet-5`, `claude-opus-5`. IDs are complete as written and never take a date suffix. `resolveAnthropicModel` falls back to the default for any unknown stored value.
+- Models: `claude-haiku-5-5` (default), `claude-sonnet-5-6` and `claude-opus-5-6` until the key is checked (§5.1d). Unknown stored names are kept.
 - **No `thinking` / `effort` parameters are sent.** Haiku 4.5 supports neither and would 400; left unset, Sonnet 5 and Opus 5 think adaptively by default while Haiku answers directly. `max_tokens` (16K) therefore has to cover thinking *plus* the reply on the thinking models — sized well above what notes need, and kept low enough that the non-streaming request can't hit an HTTP timeout.
 - **`stop_reason: "refusal"` is checked before reading content.** A safety decline is a successful HTTP 200 with empty or partial content, so indexing the content blocks first would surface it as a confusing "unexpected response" rather than a refusal. `AnthropicError` conforms to `DetailedError`.
 - **Only `type == "text"` blocks are joined.** Verified against the live API (Aug 2026): on a realistic notes prompt, `claude-sonnet-5` returns `["thinking", "text"]` — the thinking block is empty-texted (`display` defaults to omitted) but present, and must not reach the notes.
 - **`stop_reason: "max_tokens"` with no text block → `.truncated`**, not `.malformedResponse`. Reproduced on both `claude-sonnet-5` and `claude-opus-5`: a hard prompt against a tight budget returns `["thinking"]` alone, thinking having consumed the whole allowance. A *partial* text block is returned as-is instead (same as `GeminiClient`/`DeepSeekClient` do) rather than discarding usable notes.
 - **Runtime-verified end to end (Aug 2026):** all three model IDs accepted, `claude-haiku-4-5` resolving to `claude-haiku-4-5-20251001`, with a realistic notes prompt producing correct Markdown.
+
+### 5.1d Model lists (`ModelCatalog.swift`)
+
+- `ModelCatalogManager.shared` asks each provider which models the saved key can use: `GET /v1/models` (Anthropic), `GET /models` (DeepSeek), `GET /v1beta/models` (Gemini). All pages or nothing; 15 s timeout; keys in headers.
+- Runs only when a key changes (1.5 s after typing stops), once for a never-checked key when its Settings tab opens, and from **Check for New Models**. Never at launch or during generation.
+- Saved per provider under `modelList.<provider>`: IDs, notes, date and a SHA-256 of the key. A failed check keeps the previous list.
+- Gemini has no "writes text" field, so specialist models are excluded by words in the name (`geminiSpecialistWords`).
+- The dropdown always includes the selected model, marked if the latest list lacks it. A check never changes the selection.
 
 ### 5.1c AppleTranscriber (`AppleTranscriber.swift`) — on-device transcription
 

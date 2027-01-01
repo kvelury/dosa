@@ -36,7 +36,7 @@ struct AnthropicClient {
             case .refused:
                 return "Claude declined to generate notes for this recording."
             case .truncated:
-                return "Claude ran out of room before writing any notes — the meeting may be too long for this model. Try claude-haiku-4-5 in Settings → LLM Provider → Anthropic, which spends less of its budget on reasoning."
+                return "Claude ran out of room before writing any notes — the meeting may be too long for this model. Try a Haiku model in Settings → LLM Provider → Anthropic, which spends less of its budget on reasoning."
             }
         }
 
