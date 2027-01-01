@@ -61,7 +61,6 @@ public struct DosaApp: App {
 
     @StateObject private var store = NotesStore()
     @StateObject private var recorder = AudioRecorder()
-    @StateObject private var live = LiveTranscriber()
     @StateObject private var player = AudioPlayer()
     @StateObject private var generator = GenerationManager()
     @StateObject private var search = SearchCoordinator()
@@ -75,6 +74,9 @@ public struct DosaApp: App {
         // Note templates were retired in favor of Interview mode; drop what older
         // builds stored. A no-op once the key is gone.
         UserDefaults.standard.removeObject(forKey: AppSettings.noteTemplatesKey)
+        // Likewise for the settings of the removed live transcription.
+        UserDefaults.standard.removeObject(forKey: AppSettings.liveTranscriptionKey)
+        UserDefaults.standard.removeObject(forKey: AppSettings.liveTranscriptionSpeedKey)
     }
 
     /// One Format-menu row. Disabled unless a note editor has focus, so the
@@ -96,7 +98,6 @@ public struct DosaApp: App {
             ContentView()
                 .environmentObject(store)
                 .environmentObject(recorder)
-                .environmentObject(live)
                 .environmentObject(player)
                 .environmentObject(generator)
                 .environmentObject(search)
@@ -113,7 +114,6 @@ public struct DosaApp: App {
                 store: store,
                 appState: appState,
                 recorder: recorder,
-                live: live,
                 generator: generator,
                 notifier: notifier
             )
@@ -184,7 +184,6 @@ public struct DosaApp: App {
                 .environmentObject(store)
                 .environmentObject(appState)
                 .environmentObject(recorder)
-                .environmentObject(live)
                 .environmentObject(generator)
                 .environmentObject(notifier)
                 .environmentObject(updater)

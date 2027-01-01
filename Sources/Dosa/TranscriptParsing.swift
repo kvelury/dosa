@@ -1,10 +1,10 @@
 import Foundation
 
 /// Reads a stored transcript back into rows so the Full Transcript sheet can show
-/// the same speaker/timestamp treatment as the live pane.
+/// each line's speaker and timestamp.
 ///
 /// Every transcript Dosa writes is one of two shapes:
-///   - `**Speaker** [mm:ss]: text` — live mode, Apple's two-track path, and
+///   - `**Speaker** [mm:ss]: text` — Apple's two-track path and
 ///     Gemini (its prompt mandates this format, see `AppSettings.defaultTranscriptPrompt`)
 ///   - `[mm:ss] text` — older recordings transcribed from the mixed file only
 /// Anything else is kept verbatim as a row with no header, and a transcript that

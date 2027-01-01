@@ -736,15 +736,12 @@ private extension View {
 }
 
 /// Title row for one pane of a side-by-side editor layout (Interview mode),
-/// with a Copy button that puts the pane's Markdown on the clipboard. The
-/// accessory slot sits between the title and the button — the rubric panel puts
-/// its Rubric | Live Transcript switch there.
-struct PaneHeader<Accessory: View>: View {
+/// with a Copy button that puts the pane's Markdown on the clipboard.
+struct PaneHeader: View {
     let title: String
     let systemImage: String
     /// Read when the button is pressed, so it always copies the current text.
     let copyText: () -> String
-    @ViewBuilder var accessory: () -> Accessory
 
     @State private var copied = false
 
@@ -755,7 +752,6 @@ struct PaneHeader<Accessory: View>: View {
                 .lineLimit(1)
                 .truncationMode(.middle)
             Spacer(minLength: 8)
-            accessory()
             Button {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(copyText(), forType: .string)
@@ -773,11 +769,5 @@ struct PaneHeader<Accessory: View>: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
-    }
-}
-
-extension PaneHeader where Accessory == EmptyView {
-    init(title: String, systemImage: String, copyText: @escaping () -> String) {
-        self.init(title: title, systemImage: systemImage, copyText: copyText, accessory: { EmptyView() })
     }
 }

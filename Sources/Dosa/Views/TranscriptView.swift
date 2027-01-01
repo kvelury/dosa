@@ -109,3 +109,39 @@ struct TranscriptView: View {
         proxy.scrollTo(entry.id, anchor: .center)
     }
 }
+
+/// One speaker-labeled transcript line in the Full Transcript sheet.
+private struct TranscriptRowView: View {
+    /// Nil for transcripts that carry timestamps but no speaker labels (older
+    /// single-track recordings).
+    let speaker: String?
+    let start: TimeInterval?
+    let text: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            if speaker != nil || start != nil {
+                HStack(spacing: 6) {
+                    if let speaker {
+                        Text(speaker)
+                            .appFont(.caption)
+                            .fontWeight(.semibold)
+                            .foregroundStyle(Theme.current.accentColor)
+                    }
+                    if let start {
+                        Text("[\(AppleTranscriber.mmss(start))]")
+                            .appFont(.caption, monospacedDigit: true)
+                            .foregroundStyle(Theme.tertiaryTextColor)
+                    }
+                }
+            }
+            Text(text)
+                .appFont(.body)
+                .foregroundStyle(.primary)
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+}

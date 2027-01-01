@@ -5,7 +5,6 @@ import UniformTypeIdentifiers
 struct NoteEditorView: View {
     @EnvironmentObject private var store: NotesStore
     @EnvironmentObject private var recorder: AudioRecorder
-    @EnvironmentObject private var live: LiveTranscriber
     @EnvironmentObject private var player: AudioPlayer
     @EnvironmentObject private var generator: GenerationManager
     @EnvironmentObject private var search: SearchCoordinator
@@ -45,7 +44,6 @@ struct NoteEditorView: View {
     @State private var interviewSheet: InterviewSetupSheet.Mode?
     @State private var showDatePicker = false
     @State private var showMeeting = false
-    @AppStorage(AppSettings.liveTranscriptionKey) private var liveTranscription = false
     @AppStorage(AppSettings.formattingToolbarPlacementKey)
     private var formattingToolbarPlacement = FormattingToolbarPlacement.top.rawValue
 
@@ -236,25 +234,10 @@ struct NoteEditorView: View {
         return "\(model.lowercased()) (\(style.lowercased()))"
     }
 
-    /// The two-pane live layout applies while this note is being recorded in
-    /// live mode. A fresh live recording can't have generated notes yet (record
-    /// requires an empty note), so only the My Notes branch needs the split.
-    private var liveSplitActive: Bool {
-        isRecordingThisNote && live.isActive
-    }
-
     @ViewBuilder
     private func content(note: Binding<Note>, current: Note) -> some View {
         if let interview = current.interview {
             interviewContent(note: note, current: current, interview: interview)
-        } else if liveSplitActive {
-            HSplitView {
-                manualPane(note: note, current: current)
-                    .frame(minWidth: 320)
-                    .layoutPriority(1)
-                LiveTranscriptPane(live: live)
-                    .frame(minWidth: 280, idealWidth: 360)
-            }
         } else if viewMode == .aiNotes, current.enhancedMarkdown != nil {
             enhancedPane(note: note, current: current)
         } else {
@@ -263,9 +246,8 @@ struct NoteEditorView: View {
     }
 
     /// Interview mode is always two panes. My Notes: the user's notes beside the
-    /// rubric (which also hosts the live transcript while recording live). Dosa
-    /// Notes: the generated notes beside Dosa's scorecard. Separate split views
-    /// per branch, so each side's pane pair is laid out on its own.
+    /// rubric. Dosa Notes: the generated notes beside Dosa's scorecard. Separate
+    /// split views per branch, so each side's pane pair is laid out on its own.
     @ViewBuilder
     private func interviewContent(note: Binding<Note>, current: Note, interview: InterviewSetup) -> some View {
         if viewMode == .aiNotes, current.enhancedMarkdown != nil {
@@ -284,8 +266,6 @@ struct NoteEditorView: View {
                 InterviewSidePanel(
                     interview: interview,
                     noteId: noteId,
-                    live: live,
-                    showsLiveTab: liveSplitActive,
                     bottomContentInset: Self.barBottomInset
                 )
                 .frame(minWidth: 280, idealWidth: 380)
@@ -522,7 +502,6 @@ struct NoteEditorView: View {
     /// Whether the editor on screen accepts typing — the formatting strip has
     /// nothing to act on otherwise.
     private func editorIsEditable(current: Note) -> Bool {
-        if liveSplitActive { return true }
         if viewMode == .aiNotes, current.enhancedMarkdown != nil { return true }
         return current.enhancedMarkdown == nil
     }
@@ -613,31 +592,6 @@ struct NoteEditorView: View {
                     .appMonoFont(size: 15)
                     .foregroundStyle(Theme.current.dangerTextColor)
                     .accessibilityLabel("Recording, \(TimeFormatting.spoken(recorder.elapsed))")
-                if live.isActive {
-                    HStack(spacing: 5) {
-                        Circle()
-                            .fill(Theme.current.accentColor)
-                            .frame(width: 6, height: 6)
-                        Text("LIVE")
-                            .appFont(.caption)
-                            .fontWeight(.semibold)
-                            .foregroundStyle(Theme.current.accentColor)
-                    }
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("Live transcription on")
-                }
-            }
-            if liveToggleVisible(current: current) {
-                Toggle(isOn: $liveTranscription) {
-                    Text("Live")
-                        .appFont(.subheadline)
-                        .foregroundStyle(Theme.secondaryTextColor)
-                }
-                .toggleStyle(.switch)
-                .controlSize(.mini)
-                .cursor(.pointingHand)
-                .help("Show a live transcript while recording. The live transcript becomes the note's transcript — transcription runs on-device.")
-                .accessibilityLabel("Live transcription")
             }
             if isImporting {
                 ProgressView()
@@ -944,16 +898,6 @@ struct NoteEditorView: View {
         recorder.isFinishing && recorder.recordingNoteId == noteId
     }
 
-    /// The Live switch sits next to the record button only where recording can
-    /// actually start: no audio on the note yet, nothing recording, and the
-    /// macOS 26 streaming engine available in this build.
-    private func liveToggleVisible(current: Note) -> Bool {
-        AppleTranscriber.advancedAvailable
-            && !recorder.isRecording
-            && !recorder.isFinishing
-            && store.recordingURL(for: current) == nil
-    }
-
     private func canGenerate(current: Note) -> Bool {
         generator.phase == .idle
             && !recorder.isRecording
@@ -1020,22 +964,9 @@ struct NoteEditorView: View {
     private func beginRecording() {
         player.stop()
         Task {
-            if AppSettings.liveTranscriptionEnabled {
-                let userName = (UserDefaults.standard.string(forKey: AppSettings.userNameKey) ?? "")
-                    .trimmingCharacters(in: .whitespacesAndNewlines)
-                await live.start(userName: userName)
-                if live.isActive {
-                    recorder.liveTranscriber = live
-                } else if let message = live.failureMessage {
-                    // Live is garnish: the recording still happens, post-hoc
-                    // transcription covers for it.
-                    notifier.showToast(message)
-                }
-            }
             do {
                 try await recorder.start(destination: store.recordingDestination(for: noteId))
             } catch {
-                live.abort()
                 localError = error.localizedDescription
             }
         }
@@ -1097,7 +1028,6 @@ struct NoteEditorView: View {
     private func stopRecording() {
         RecordingCommand.stop(
             recorder: recorder,
-            live: live,
             store: store,
             generator: generator,
             notifier: notifier
