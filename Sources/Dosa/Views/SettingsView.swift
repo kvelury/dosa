@@ -734,7 +734,7 @@ struct SettingsView: View {
                             }
                         }
                         if !notesPrompt.contains("{{template_context}}") {
-                            Text("Your customized prompt doesn't include `{{template_context}}` — note-type guidance (including Interview mode's) will be added at the top of the prompt instead. Reset to Default to place it inline.")
+                            Text("Your customized prompt doesn't include `{{template_context}}` — note-type guidance will be added at the top of the prompt instead. Reset to Default to place it inline.")
                                 .appFont(.caption)
                                 .foregroundStyle(Theme.tertiaryTextColor)
                                 .multilineTextAlignment(.leading)

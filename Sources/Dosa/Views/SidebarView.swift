@@ -13,7 +13,6 @@ struct SidebarView: View {
     @State private var confirmEmptyTrash = false
     @State private var pendingDeleteIds: Set<UUID> = []
     @State private var deletedNotesExpanded = false
-    @State private var showNewInterview = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -62,9 +61,6 @@ struct SidebarView: View {
                         Button("Import Audio or Video…") {
                             importIntoNewNote(folderId: nil)
                         }
-                        Button("New Interview…") {
-                            showNewInterview = true
-                        }
                     } label: {
                         Image(systemName: "chevron.down")
                             .resizable()
@@ -77,8 +73,8 @@ struct SidebarView: View {
                     .menuStyle(.borderlessButton)
                     .menuIndicator(.hidden)
                     .fixedSize()
-                    .help("New note, new interview, or import audio")
-                    .accessibilityLabel("New note, new interview, or import audio")
+                    .help("New note, or import audio")
+                    .accessibilityLabel("New note, or import audio")
                 }
             }
             .buttonStyle(.borderless)
@@ -134,12 +130,6 @@ struct SidebarView: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .sheet(isPresented: $showNewInterview) {
-            InterviewSetupSheet(mode: .create) { setup in
-                let note = store.createInterviewNote(setup: setup)
-                selectedNoteIds = [note.id]
-            }
         }
         .alert("New Folder", isPresented: $showNewFolderAlert) {
             TextField("Folder name", text: $newFolderName)
